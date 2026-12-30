@@ -108,6 +108,13 @@ struct BodyEditorSection: View {
     @Binding var draft: BodyDraft
     let contentType: String?
 
+    @State private var findRequests = 0
+
+    private var summary: String {
+        let size = Data(draft.text.utf8).count.formatted(.byteCount(style: .file, spellsOutZero: false))
+        return "\(draft.isFormattable ? "JSON" : "Text") · \(size)"
+    }
+
     var body: some View {
         Section {
             if let binary = draft.binary {
@@ -116,23 +123,27 @@ struct BodyEditorSection: View {
                     draft = BodyDraft(Data())
                 }
             } else {
-                CodeEditorView(text: $draft.text)
-                    .frame(minHeight: 220)
-                    .listRowInsets(EdgeInsets())
+                VStack(spacing: 0) {
+                    BodyToolbar(summary: summary, onSearch: { findRequests += 1 }, onCopy: {
+                        UIPasteboard.general.string = draft.text
+                    }) {
+                        Button("Format", systemImage: "text.alignleft") {
+                            draft.format()
+                        }
+                        .buttonStyle(PillActionStyle())
+                        .disabled(!draft.isFormattable)
+                    }
+                    .buttonStyle(.borderless)
+
+                    NetLensTheme.separator.frame(height: 1)
+
+                    CodeEditorView(text: $draft.text, findRequests: findRequests)
+                        .frame(minHeight: 440)
+                }
+                .listRowInsets(EdgeInsets())
             }
         } header: {
-            HStack {
-                Text("Body")
-                Spacer()
-                if draft.binary == nil {
-                    Button("Format") {
-                        draft.format()
-                    }
-                    .font(.caption)
-                    .textCase(nil)
-                    .disabled(!draft.isFormattable)
-                }
-            }
+            Text("Body")
         } footer: {
             if let error = draft.validationError(contentType: contentType) {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -145,6 +156,7 @@ struct BodyEditorSection: View {
 /// UITextView instead of TextEditor so smart quotes and dashes never corrupt JSON.
 struct CodeEditorView: UIViewRepresentable {
     @Binding var text: String
+    var findRequests = 0
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
@@ -167,6 +179,12 @@ struct CodeEditorView: UIViewRepresentable {
         if view.text != text {
             view.text = text
         }
+        if context.coordinator.findRequests != findRequests {
+            context.coordinator.findRequests = findRequests
+            // An editable text view only shows the find bar while it is first responder.
+            view.becomeFirstResponder()
+            view.findInteraction?.presentFindNavigator(showingReplace: true)
+        }
     }
 
     func makeCoordinator() -> Coordinator {
@@ -176,6 +194,7 @@ struct CodeEditorView: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
         var text: Binding<String>
+        var findRequests = 0
 
         init(text: Binding<String>) {
             self.text = text

@@ -18,33 +18,15 @@ struct BodyViewer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text(summary)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(NetLensTheme.secondaryText)
-                Spacer()
-                Group {
-                    Button("Search", systemImage: "magnifyingglass") {
-                        findRequests += 1
-                    }
-                    Button("Copy", systemImage: "doc.on.doc") {
-                        UIPasteboard.general.string = rendered?.text.string
-                    }
-                }
-                .labelStyle(.iconOnly)
-                .frame(minWidth: 44, minHeight: 44)
+            BodyToolbar(summary: summary, onSearch: { findRequests += 1 }, onCopy: {
+                UIPasteboard.general.string = rendered?.text.string
+            }) {
                 if let onGenerateCodable {
                     Button("Codable", systemImage: "curlybraces", action: onGenerateCodable)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 32)
-                        .background(NetLensTheme.accent.opacity(0.14), in: .capsule)
+                        .buttonStyle(PillActionStyle())
                 }
             }
             .disabled(rendered == nil)
-            .padding(.leading, 14)
-            .padding(.trailing, 8)
-            .padding(.vertical, 2)
 
             NetLensTheme.separator.frame(height: 1)
 
@@ -70,6 +52,47 @@ struct BodyViewer: View {
         case nil: "…"
         }
         return "\(kind) · \(size)"
+    }
+}
+
+/// The "JSON · 6 kB" bar with search and copy, shared by the body viewer and the rule editor.
+struct BodyToolbar<Accessory: View>: View {
+    let summary: String
+    let onSearch: () -> Void
+    let onCopy: () -> Void
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(summary)
+                .font(.caption.monospaced())
+                .foregroundStyle(NetLensTheme.secondaryText)
+            Spacer()
+            Group {
+                Button("Search", systemImage: "magnifyingglass", action: onSearch)
+                Button("Copy", systemImage: "doc.on.doc", action: onCopy)
+            }
+            .labelStyle(.iconOnly)
+            .frame(minWidth: 44, minHeight: 44)
+            accessory
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 2)
+    }
+}
+
+struct PillActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(NetLensTheme.accent)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
+            .background(NetLensTheme.accent.opacity(0.14), in: .capsule)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
     }
 }
 
